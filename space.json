@@ -1,0 +1,16 @@
+{
+  "entry": "client/dist/index.html",
+  "managedCronJobs": ["giam-sat-relay-refresh"],
+  "name": "Giám sát Relay",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "giam-sat-relay",
+  "targets": [
+    "mobile",
+    "desktop",
+    "widget"
+  ],
+  "widgets": [
+    { "id": "relay", "name": "Trạng thái Relay", "refreshMinutes": 5 }
+  ]
+}

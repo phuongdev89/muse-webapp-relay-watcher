@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+client/dist/
+client/dist-cvm/
+server/dist/
+.space-build/
+.space-build-cvm/
+
+# Runtime data (managed by the app, never commit)
+app.db
+app.db-shm
+app.db-wal
+
+# Local tooling / audits
+.harness/
+audits/
+
+# Generated / build cache
+*.tsbuildinfo
+server/.generated/
