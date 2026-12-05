@@ -18,5 +18,5 @@ app.db-wal
 audits/
 
 # Generated / build cache
-*.tsbuildinfo
+.tsbuildinfo*
 server/.generated/

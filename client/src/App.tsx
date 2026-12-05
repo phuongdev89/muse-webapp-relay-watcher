@@ -29,8 +29,32 @@ import {
 } from "./i18n";
 
 // Realtime cadence: while the page is open and visible, it re-probes the
-// relay every 15 seconds on its own — no manual refresh needed.
-const LIVE_REFRESH_MS = 15_000;
+// relay on its own — no manual refresh needed. The interval is adjustable
+// in the verdict band (default 15s, clamped to 5–300s) and persists in
+// localStorage; committing the field applies it immediately.
+const DEFAULT_REFRESH_SECONDS = 15;
+const MIN_REFRESH_SECONDS = 5;
+const MAX_REFRESH_SECONDS = 300;
+const REFRESH_INTERVAL_KEY = "giam-sat-relay-refresh-interval";
+
+function clampRefreshSeconds(value: number): number {
+  return Math.min(
+    MAX_REFRESH_SECONDS,
+    Math.max(MIN_REFRESH_SECONDS, Math.round(value)),
+  );
+}
+
+function loadRefreshSeconds(): number {
+  try {
+    const raw = window.localStorage.getItem(REFRESH_INTERVAL_KEY);
+    const parsed = raw === null ? NaN : Number(raw);
+    return Number.isFinite(parsed)
+      ? clampRefreshSeconds(parsed)
+      : DEFAULT_REFRESH_SECONDS;
+  } catch {
+    return DEFAULT_REFRESH_SECONDS;
+  }
+}
 
 type Dashboard = ApiResponse<typeof api, "getRelayDashboard">;
 type Snapshot = NonNullable<Dashboard["snapshot"]>;
@@ -180,11 +204,25 @@ export function App() {
   const [stageFilter, setStageFilter] = useState<"all" | StageKey>("all");
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [live, setLive] = useState(true);
+  const [refreshSeconds, setRefreshSeconds] = useState<number>(loadRefreshSeconds);
+  const refreshMs = refreshSeconds * 1000;
+
+  // Committing the interval field saves it and applies it at once: the
+  // state change re-arms both the probe loop and the query refetch below.
+  const commitRefreshSeconds = (next: number) => {
+    const clamped = clampRefreshSeconds(next);
+    setRefreshSeconds(clamped);
+    try {
+      window.localStorage.setItem(REFRESH_INTERVAL_KEY, String(clamped));
+    } catch {
+      // Storage unavailable — the new interval still applies this session.
+    }
+  };
 
   const dashboard = useQuery({
     queryKey: ["relay-dashboard", { historyLimit: 288 }],
     queryFn: () => api.getRelayDashboard({ historyLimit: 288 }),
-    refetchInterval: live ? LIVE_REFRESH_MS : false,
+    refetchInterval: live ? refreshMs : false,
   });
 
   const refresh = useMutation({
@@ -199,8 +237,10 @@ export function App() {
     },
   });
 
-  // Realtime loop: probe immediately on open, then every LIVE_REFRESH_MS
-  // while the page is visible. Skips a tick while a probe is still running.
+  // Realtime loop: probe immediately on open, then every refreshMs while
+  // the page is visible. Skips a tick while a probe is still running.
+  // Changing the interval re-runs this effect, so the new cadence (and an
+  // immediate probe) applies as soon as the field is committed.
   const refreshPendingRef = useRef(false);
   useEffect(() => {
     refreshPendingRef.current = refresh.isPending;
@@ -216,9 +256,9 @@ export function App() {
       mutateRef.current();
     };
     tick();
-    const id = window.setInterval(tick, LIVE_REFRESH_MS);
+    const id = window.setInterval(tick, refreshMs);
     return () => window.clearInterval(id);
-  }, [live]);
+  }, [live, refreshMs]);
 
   const snapshot = dashboard.data?.snapshot ?? null;
   const history = dashboard.data?.history ?? [];
@@ -333,6 +373,8 @@ export function App() {
                   refreshError={refreshError}
                   live={live}
                   onToggleLive={() => setLive((current) => !current)}
+                  refreshSeconds={refreshSeconds}
+                  onCommitRefreshSeconds={commitRefreshSeconds}
                 />
               </section>
               <PipelineSection snapshot={snapshot} onPickStage={goToMessages} />
@@ -347,7 +389,7 @@ export function App() {
               onStageFilterChange={setStageFilter}
             />
           ) : view === "history" ? (
-            <HistoryView history={history} live={live} />
+            <HistoryView history={history} live={live} refreshMs={refreshMs} />
           ) : (
             <SystemView snapshot={snapshot} />
           )}
@@ -576,9 +618,11 @@ function SystemView({ snapshot }: { snapshot: Snapshot }) {
 function HistoryView({
   history,
   live,
+  refreshMs,
 }: {
   history: Dashboard["history"];
   live: boolean;
+  refreshMs: number;
 }) {
   const { s, lang } = useLang();
   const historyQuery = useInfiniteQuery({
@@ -587,7 +631,7 @@ function HistoryView({
       api.getRelayHistory({ cursor: pageParam, limit: 25 }),
     initialPageParam: null as number | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    refetchInterval: live ? LIVE_REFRESH_MS : false,
+    refetchInterval: live ? refreshMs : false,
   });
 
   const items = historyQuery.data?.pages.flatMap((page) => page.items) ?? [];
@@ -1008,12 +1052,16 @@ function VerdictBand({
   refreshError,
   live,
   onToggleLive,
+  refreshSeconds,
+  onCommitRefreshSeconds,
 }: {
   snapshot: Snapshot;
   refresh: { mutate: () => void; isPending: boolean };
   refreshError: string | null;
   live: boolean;
   onToggleLive: () => void;
+  refreshSeconds: number;
+  onCommitRefreshSeconds: (seconds: number) => void;
 }) {
   const { s, lang } = useLang();
   const verdict = s.verdicts[snapshot.verdict];
@@ -1057,7 +1105,7 @@ function VerdictBand({
         {snapshot.pipelineV2 ? s.verdictBand.pipelineV2 : ""}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <LiveStatus capturedAt={snapshot.capturedAt} live={live} />
+        <LiveStatus capturedAt={snapshot.capturedAt} live={live} refreshSeconds={refreshSeconds} />
         <button
           type="button"
           onClick={onToggleLive}
@@ -1066,15 +1114,80 @@ function VerdictBand({
         >
           {live ? s.verdictBand.pause : s.verdictBand.resume}
         </button>
+        <RefreshIntervalInput
+          seconds={refreshSeconds}
+          onCommit={onCommitRefreshSeconds}
+        />
       </div>
       {refreshError ? <p className="mt-2 text-sm text-[#d43a2f]">{refreshError}</p> : null}
     </div>
   );
 }
 
+// Refresh-interval field: a plain number input the reader edits freely;
+// the value is saved and applied only when the field loses focus (or Enter
+// is pressed). Blank or non-numeric input reverts to the current value;
+// out-of-range input is clamped to 5–300 seconds.
+function RefreshIntervalInput({
+  seconds,
+  onCommit,
+}: {
+  seconds: number;
+  onCommit: (seconds: number) => void;
+}) {
+  const { s } = useLang();
+  const [draft, setDraft] = useState(String(seconds));
+  // Keep the field in sync when the committed value changes elsewhere
+  // (e.g. clamping rewrote what was typed).
+  useEffect(() => {
+    setDraft(String(seconds));
+  }, [seconds]);
+
+  const commit = () => {
+    const parsed = Number(draft);
+    if (draft.trim() !== "" && Number.isFinite(parsed)) {
+      onCommit(parsed);
+    } else {
+      setDraft(String(seconds));
+    }
+  };
+
+  return (
+    <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--text)]">
+      <span>{s.verdictBand.intervalLabel}</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={MIN_REFRESH_SECONDS}
+        max={MAX_REFRESH_SECONDS}
+        step={1}
+        value={draft}
+        aria-label={s.verdictBand.intervalAria}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+        className="w-16 rounded-full border border-transparent bg-black/10 px-2.5 py-1.5 text-center text-xs font-semibold text-[var(--text)] dark:bg-white/10"
+      />
+      <span>{s.verdictBand.intervalUnit}</span>
+    </label>
+  );
+}
+
 // Live indicator: re-renders itself once a second so the "updated … ago"
 // label stays honest without re-rendering the whole page.
-function LiveStatus({ capturedAt, live }: { capturedAt: string; live: boolean }) {
+function LiveStatus({
+  capturedAt,
+  live,
+  refreshSeconds,
+}: {
+  capturedAt: string;
+  live: boolean;
+  refreshSeconds: number;
+}) {
   const { s } = useLang();
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -1098,6 +1211,7 @@ function LiveStatus({ capturedAt, live }: { capturedAt: string; live: boolean })
       </span>
       {s.liveStatus.live(
         ageS < 5 ? s.liveStatus.justNow : s.liveStatus.ago(formatAge(ageS, s)),
+        refreshSeconds,
       )}
     </span>
   );
@@ -1154,6 +1268,20 @@ function MessageList({
                 {stage ? s.stages[stage.key] : message.stage}
               </span>
             </div>
+            {message.content ? (
+              <div className="mt-2 rounded-[calc(var(--radius)-4px)] bg-[var(--bg)] px-3 py-2">
+                <p className="text-xs font-medium text-[var(--dim)]">
+                  {s.messages.contentLabel}
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-[var(--text)]">
+                  {message.content}
+                </p>
+              </div>
+            ) : message.content === null ? (
+              <p className="mt-1 text-xs italic text-[var(--dim)]">
+                {s.messages.noContent}
+              </p>
+            ) : null}
             <p className="mt-1 text-sm text-[var(--dim)]">
               {s.messages.inStageFor(formatAge(message.ageS, s))}
               {message.retries !== null && message.retries > 0

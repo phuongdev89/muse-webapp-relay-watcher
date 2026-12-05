@@ -162,6 +162,8 @@ const en = {
     byRunner: (id: string) => ` · runner ${id}`,
     reason: (r: string) => ` · reason: ${r}`,
     claimExpires: (time: string) => `Claim lease expires ${time}`,
+    contentLabel: "Content",
+    noContent: "This message has no text content.",
   },
   system: {
     componentsTitle: "Components",
@@ -283,11 +285,14 @@ const en = {
     resume: "Resume",
     pauseAria: "Pause automatic updates",
     resumeAria: "Resume automatic updates",
+    intervalLabel: "Refresh every",
+    intervalUnit: "seconds",
+    intervalAria: "Refresh interval in seconds (5–300), saved when you leave the field",
   },
   liveStatus: {
     paused: "Automatic updates paused",
-    live: (ageText: string) =>
-      `Live · updated ${ageText} · auto-checks every 15 seconds`,
+    live: (ageText: string, seconds: number) =>
+      `Live · updated ${ageText} · auto-checks every ${seconds} seconds`,
     justNow: "just now",
     ago: (age: string) => `${age} ago`,
   },
@@ -477,6 +482,8 @@ const vi: Strings = {
     byRunner: (id: string) => ` · runner ${id}`,
     reason: (r: string) => ` · lý do: ${r}`,
     claimExpires: (time: string) => `Lease claim hết hạn ${time}`,
+    contentLabel: "Nội dung",
+    noContent: "Tin này không có nội dung chữ.",
   },
   system: {
     componentsTitle: "Các thành phần",
@@ -598,11 +605,14 @@ const vi: Strings = {
     resume: "Bật lại",
     pauseAria: "Tạm dừng tự động cập nhật",
     resumeAria: "Bật lại tự động cập nhật",
+    intervalLabel: "Tự cập nhật mỗi",
+    intervalUnit: "giây",
+    intervalAria: "Khoảng thời gian tự cập nhật tính bằng giây (5–300), lưu khi rời khỏi ô",
   },
   liveStatus: {
     paused: "Đã tạm dừng tự động cập nhật",
-    live: (ageText: string) =>
-      `Trực tiếp · cập nhật ${ageText} · tự kiểm tra mỗi 15 giây`,
+    live: (ageText: string, seconds: number) =>
+      `Trực tiếp · cập nhật ${ageText} · tự kiểm tra mỗi ${seconds} giây`,
     justNow: "vừa xong",
     ago: (age: string) => `${age} trước`,
   },

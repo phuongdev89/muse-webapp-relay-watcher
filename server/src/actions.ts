@@ -86,6 +86,9 @@ const snapshotSchema = z.object({
       id: z.string(),
       stage: z.enum(["exception", "pending", "processing", "responded", "failed"]),
       action: z.string().nullable(),
+      // Optional so snapshots stored before the message-content pass
+      // (which lacked this field) still parse and render.
+      content: z.string().nullable().optional(),
       ageS: z.number().nonnegative(),
       retries: z.number().int().nullable(),
       lastRunner: z.string().nullable(),

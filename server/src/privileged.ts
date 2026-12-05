@@ -7,8 +7,10 @@
 //   2. enriches it from state.json, the five inbox state folders (file
 //      mtimes + .meta.json sidecars), processing/held, and
 //      patches/processed envelopes.
-// Message prompt/content and full claim ids are never read into the
-// snapshot — monitoring metadata only.
+// Each message row also carries the message's own text (params.prompt
+// from the claim envelope) so the Messages view can show what each
+// message actually says (user request 2026-12-05). Full claim ids are
+// still never read into the snapshot.
 
 import { execFile } from "node:child_process";
 import { readFile, readdir, stat } from "node:fs/promises";
@@ -115,6 +117,7 @@ export const privileged = definePrivilegedContracts({
           id: z.string(),
           stage: z.enum(["exception", "pending", "processing", "responded", "failed"]),
           action: z.string().nullable(),
+          content: z.string().nullable(),
           ageS: z.number().nonnegative(),
           retries: z.number().int().nullable(),
           lastRunner: z.string().nullable(),
@@ -204,6 +207,7 @@ interface MessageRow {
   id: string;
   stage: StageKey;
   action: string | null;
+  content: string | null;
   ageS: number;
   retries: number | null;
   lastRunner: string | null;
@@ -249,18 +253,20 @@ async function scanStageMessages(nowMs: number): Promise<{
       if (oldest === null || ageS > oldest) oldest = ageS;
 
       const meta = asRecord(await readJsonFile(join(dir, `${id}.meta.json`)));
-      let action = asString(meta.action);
-      if (!action) {
-        // Fall back to the claim envelope's action field only (the prompt /
-        // content of the message is never read into the snapshot).
-        const claim = asRecord(await readJsonFile(filePath));
-        const message = asRecord(claim.message);
-        action = asString(message.action);
-      }
+      // The claim envelope carries the message itself: its action (fallback
+      // when the sidecar lacks one) and its text in params.prompt — the
+      // content the Messages view displays. relay.py caps prompts at
+      // 4000 chars; slice defensively to the same bound.
+      const claim = asRecord(await readJsonFile(filePath));
+      const claimMessage = asRecord(claim.message);
+      const params = asRecord(claimMessage.params);
+      const prompt = asString(params.prompt);
+      const action = asString(meta.action) ?? asString(claimMessage.action);
       messages.push({
         id,
         stage: key,
         action,
+        content: prompt === null ? null : prompt.slice(0, 4000),
         ageS: Math.round(ageS * 10) / 10,
         retries: asInt(meta.retries),
         lastRunner: asString(meta.last_runner),
