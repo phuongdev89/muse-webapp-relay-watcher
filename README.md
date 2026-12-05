@@ -60,7 +60,9 @@ dashboard and does not claim any status it cannot see locally.
   A runner reports its heartbeat every 10 seconds.
 - **Messages** — every message currently in the pipeline, filterable by
   stage, newest first, with action, retries, last runner, claim expiry, and
-  failure reason where present.
+  failure reason where present. Each row also shows the message's own text
+  ("Content") read from the claim envelope (`params.prompt`, capped at
+  4000 characters); messages with no text show an explicit note.
 - **History** — trend chart (thinned to roughly one point per 4 minutes)
   plus every stored check, newest first, with infinite scroll (25 rows per
   page) and a manual "Load more" fallback.
@@ -132,10 +134,13 @@ getRelayDashboard / getRelayHistory  ──►  React client (TanStack Query)
 
 ### Privacy — what is never read
 
-- Message prompt / content is **never** read into a snapshot or rendered.
+- Message text (`params.prompt`) **is** read and stored in snapshots, and
+  shown in the Messages view (added at the owner's explicit request on
+  2026-12-05; previously the space was metadata-only).
 - Full claim ids are **never** rendered (short ids only).
 - The full worker chat id is **never** rendered (short id only).
-- No token, no network call to the gateway. Monitoring metadata only.
+- No token, no network call to the gateway. Monitoring metadata plus the
+  message text itself.
 
 ## Requirements
 
@@ -363,7 +368,9 @@ không khẳng định trạng thái nào mà nó không tự thấy được tr
   trực). Runner báo nhịp tim mỗi 10 giây.
 - **Tin nhắn** — mọi tin đang nằm trong đường ống, lọc được theo từng mục,
   mới nhất lên đầu, kèm hành động, số lần thử lại, runner cuối, hạn claim,
-  và lý do lỗi nếu có.
+  và lý do lỗi nếu có. Mỗi dòng còn hiện nội dung của tin ("Nội dung") đọc
+  từ phong bì claim (`params.prompt`, giới hạn 4000 ký tự); tin nào không
+  có nội dung chữ sẽ hiện ghi chú rõ ràng.
 - **Lịch sử** — biểu đồ xu hướng (thưa còn khoảng 1 điểm / 4 phút) cộng với
   toàn bộ các lần kiểm tra đã lưu, mới nhất lên đầu, cuộn vô hạn
   (25 dòng / trang) kèm nút "Tải thêm".
@@ -433,11 +440,13 @@ getRelayDashboard / getRelayHistory  ──►  client React (TanStack Query)
 
 ### Riêng tư — những thứ không bao giờ đọc
 
-- Nội dung / prompt của tin nhắn **không bao giờ** được đọc vào snapshot
-  hay hiển thị.
+- Nội dung tin (`params.prompt`) **được** đọc và lưu vào snapshot, rồi hiện
+  trong mục Tin nhắn (thêm theo yêu cầu trực tiếp của chủ nhân ngày
+  2026-12-05; trước đó space chỉ đọc metadata).
 - Claim id đầy đủ **không bao giờ** hiển thị (chỉ id rút gọn).
 - Id chat worker đầy đủ **không bao giờ** hiển thị (chỉ id rút gọn).
-- Không token, không gọi mạng tới gateway. Chỉ metadata giám sát.
+- Không token, không gọi mạng tới gateway. Chỉ metadata giám sát cộng với
+  chính nội dung tin.
 
 ## Yêu cầu
 
